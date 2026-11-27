@@ -469,9 +469,13 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onFailure(String errorMessage) {
-                runOnUiThread(() ->
-                        Toast.makeText(MainActivity.this, "Error: " + errorMessage, Toast.LENGTH_LONG).show()
-                );
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "Registration saved locally. Will sync when connection is stable.", Toast.LENGTH_LONG).show();
+                    // Navigate to Dashboard since student was saved locally and queued for offline sync
+                    Intent intent = new Intent(MainActivity.this, DashboardActivity.class);
+                    startActivity(intent);
+                    finish();
+                });
             }
         });
     }

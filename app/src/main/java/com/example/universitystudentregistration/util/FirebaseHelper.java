@@ -13,6 +13,7 @@ import java.util.List;
 
 public class FirebaseHelper {
 
+    private static final String DATABASE_URL = "https://universitystudentregistr-6fc81-default-rtdb.firebaseio.com/";
     private final DatabaseReference databaseReference;
     private final SharedPrefManager sharedPrefManager;
     private final Context context;
@@ -26,7 +27,7 @@ public class FirebaseHelper {
         this.firebaseInitialized = !FirebaseApp.getApps(context).isEmpty();
         
         if (firebaseInitialized) {
-            this.databaseReference = FirebaseDatabase.getInstance().getReference();
+            this.databaseReference = FirebaseDatabase.getInstance(DATABASE_URL).getReference();
         } else {
             this.databaseReference = null;
         }

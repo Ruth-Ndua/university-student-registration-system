@@ -59,10 +59,40 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="16dp"
             android:text="Enter your phone number and amount to pay fees via MPESA."
             android:textColor="#777777"
             android:textSize="14sp" />
+
+        <!-- Total Fees Paid Card / Banner -->
+        <LinearLayout
+            android:id="@+id/layoutPaidSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="#E8F5E9"
+            android:padding="12dp"
+            android:layout_marginBottom="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvTotalFeesPaid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Total Paid: Kshs 0.00"
+                android:textColor="#2E7D32"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvLastPaymentDetails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Completed payments"
+                android:textColor="#558B2F"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <!-- Phone Number -->
         <TextView

@@ -93,8 +93,8 @@ public class SummaryActivity extends AppCompatActivity {
         btnShareSummary.setOnClickListener(v -> shareSummary());
 
         btnBackToFees.setOnClickListener(v -> {
-            Intent intent = new Intent(SummaryActivity.this, FeesPaymentActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent intent = new Intent(SummaryActivity.this, DashboardActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);
             finish();
         });
