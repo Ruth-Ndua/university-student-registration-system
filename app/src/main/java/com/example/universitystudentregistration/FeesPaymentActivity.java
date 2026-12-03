@@ -24,7 +24,6 @@ import com.example.universitystudentregistration.model.Student;
 import com.example.universitystudentregistration.network.MpesaApiClient;
 import com.example.universitystudentregistration.network.MpesaPushRequest;
 import com.example.universitystudentregistration.network.MpesaPushResponse;
-import com.example.universitystudentregistration.network.MpesaStatusResponse;
 import com.example.universitystudentregistration.util.FirebaseHelper;
 import com.example.universitystudentregistration.util.NetworkUtil;
 import com.example.universitystudentregistration.util.SharedPrefManager;
@@ -47,6 +46,7 @@ public class FeesPaymentActivity extends AppCompatActivity {
 
     private static final String TAG = "FeesPaymentActivity";
     private static final String DATABASE_URL = "https://universitystudentregistr-6fc81-default-rtdb.firebaseio.com/";
+    private static final long CONFIRMATION_TIMEOUT_MS = 90_000L;
 
     private EditText etPhoneNumber, etFeesAmount, etStudentIdNoFees;
     private Button btnMpesaPrompt, btnViewSummary;
@@ -61,8 +61,8 @@ public class FeesPaymentActivity extends AppCompatActivity {
 
     private ValueEventListener paymentStatusListener;
     private DatabaseReference paymentRef;
-    private Handler pollingHandler;
-    private Runnable pollingRunnable;
+    private Handler timeoutHandler;
+    private Runnable timeoutRunnable;
     private boolean isPaymentFinalized = false;
 
     @Override
@@ -88,7 +88,7 @@ public class FeesPaymentActivity extends AppCompatActivity {
                     return insets;
                 });
 
-        pollingHandler = new Handler(Looper.getMainLooper());
+        timeoutHandler = new Handler(Looper.getMainLooper());
 
         // Initialize utilities
         sharedPrefManager = new SharedPrefManager(this);
@@ -323,11 +323,14 @@ public class FeesPaymentActivity extends AppCompatActivity {
                                 startListeningForCompletion(externalReference, studentIdNo, formattedPhone, amount);
                             });
                         } else {
-                            String serverErrorMsg = "Failed to initiate payment. Please try again.";
+                            int httpCode = response.code();
+                            String serverErrorMsg = (httpCode == 503)
+                                    ? "Payment service is temporarily unavailable (HTTP 503). Please try again in a moment."
+                                    : "Failed to initiate payment (HTTP " + httpCode + "). Please try again.";
                             try {
                                 if (response.errorBody() != null) {
                                     String err = response.errorBody().string();
-                                    Log.e(TAG, "STK push error body: " + err);
+                                    Log.e(TAG, "STK push error (" + httpCode + "): " + err);
                                     JSONObject obj = new JSONObject(err);
                                     if (obj.has("error")) {
                                         serverErrorMsg = obj.getString("error");
@@ -336,7 +339,7 @@ public class FeesPaymentActivity extends AppCompatActivity {
                                     }
                                 }
                             } catch (Exception e) {
-                                Log.e(TAG, "Error parsing server error", e);
+                                Log.e(TAG, "Non-JSON server error (" + httpCode + ")", e);
                             }
                             final String finalErrorMsg = serverErrorMsg;
 
@@ -364,14 +367,14 @@ public class FeesPaymentActivity extends AppCompatActivity {
     }
 
     /**
-     * Listens to the transaction's unique node in Firebase Realtime Database,
-     * and simultaneously polls the Go Gateway REST status endpoint as a fallback.
+     * Listens to the transaction's unique node in Firebase Realtime Database
+     * with a local UI timeout (no REST status polling).
      */
     private void startListeningForCompletion(String externalReference, String studentIdNo,
                                             String phoneNumber, double amount) {
         stopOngoingListeners();
 
-        // 1. Firebase Listener on /payments/{externalReference}
+        // Firebase Listener on /payments/{externalReference}
         paymentRef = FirebaseDatabase.getInstance(DATABASE_URL).getReference("payments").child(externalReference);
 
         paymentStatusListener = new ValueEventListener() {
@@ -402,50 +405,13 @@ public class FeesPaymentActivity extends AppCompatActivity {
 
         paymentRef.addValueEventListener(paymentStatusListener);
 
-        // 2. Fallback REST Status Poller (every 3 seconds for up to 60 seconds)
-        startStatusPolling(externalReference, studentIdNo, phoneNumber, amount, 0);
-    }
-
-    private void startStatusPolling(String externalReference, String studentIdNo,
-                                   String phoneNumber, double amount, int attempt) {
-        if (isPaymentFinalized || attempt > 20) return;
-
-        pollingRunnable = () -> {
-            if (isPaymentFinalized) return;
-
-            MpesaApiClient.getService().getStatus(MpesaApiClient.API_KEY, externalReference)
-                    .enqueue(new Callback<MpesaStatusResponse>() {
-                        @Override
-                        public void onResponse(Call<MpesaStatusResponse> call, Response<MpesaStatusResponse> response) {
-                            if (isPaymentFinalized) return;
-
-                            if (response.isSuccessful() && response.body() != null) {
-                                MpesaStatusResponse body = response.body();
-                                String status = body.getStatus();
-
-                                if ("SUCCESS".equalsIgnoreCase(status)) {
-                                    finalizeSuccessfulPayment(studentIdNo, phoneNumber, amount, body.getMpesaReceiptNumber());
-                                    return;
-                                } else if ("FAILED".equalsIgnoreCase(status)) {
-                                    String msg = body.getUserMessage() != null ? body.getUserMessage() : "Payment failed or cancelled.";
-                                    finalizeFailedPayment(msg);
-                                    return;
-                                }
-                            }
-
-                            // Keep polling while PENDING
-                            startStatusPolling(externalReference, studentIdNo, phoneNumber, amount, attempt + 1);
-                        }
-
-                        @Override
-                        public void onFailure(Call<MpesaStatusResponse> call, Throwable t) {
-                            // Retry poll on network hiccup
-                            startStatusPolling(externalReference, studentIdNo, phoneNumber, amount, attempt + 1);
-                        }
-                    });
+        // Local safety timeout so the button does not stay disabled indefinitely
+        timeoutRunnable = () -> {
+            if (!isPaymentFinalized) {
+                finalizeFailedPayment("Payment confirmation timed out. Please try again if not completed.");
+            }
         };
-
-        pollingHandler.postDelayed(pollingRunnable, 3000);
+        timeoutHandler.postDelayed(timeoutRunnable, CONFIRMATION_TIMEOUT_MS);
     }
 
     private synchronized void finalizeSuccessfulPayment(String studentIdNo, String phoneNumber,
@@ -522,9 +488,9 @@ public class FeesPaymentActivity extends AppCompatActivity {
     }
 
     private void stopOngoingListeners() {
-        if (pollingHandler != null && pollingRunnable != null) {
-            pollingHandler.removeCallbacks(pollingRunnable);
-            pollingRunnable = null;
+        if (timeoutHandler != null && timeoutRunnable != null) {
+            timeoutHandler.removeCallbacks(timeoutRunnable);
+            timeoutRunnable = null;
         }
 
         if (paymentRef != null && paymentStatusListener != null) {
