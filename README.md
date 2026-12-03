@@ -263,16 +263,5 @@ To demonstrate the application without validation errors, use the following test
 
 ---
 
-## 👥 Contributors & Acknowledgments
-
-* **Institution**: Dedan Kimathi University of Technology (DeKUT)
-* **Department**: Department of Computer Science & Information Technology
-* **Unit**: CCS 3211 Mobile Systems Programming
-* **Collaborative Development Team**:
-  * [maxxgie](https://github.com/maxxgie)
-  * [Ruth-Ndua](https://github.com/Ruth-Ndua)
-
----
-
 ## 📄 License
 This project is developed for educational and academic coursework purposes under Dedan Kimathi University of Technology. All rights reserved.
